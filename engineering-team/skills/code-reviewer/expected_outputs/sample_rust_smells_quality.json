@@ -1,0 +1,149 @@
+{
+  "file": "/home/user/claude-skills/engineering-team/skills/code-reviewer/assets/sample_rust_smells.rs",
+  "language": "rust",
+  "metrics": {
+    "lines": {
+      "total": 68,
+      "code": 37,
+      "blank": 13,
+      "comment": 18
+    },
+    "functions": 10,
+    "classes": 1,
+    "avg_complexity": 1.4
+  },
+  "quality_score": 38,
+  "grade": "F",
+  "smells": [
+    {
+      "type": "rust_undocumented_unsafe",
+      "severity": "high",
+      "message": "'unsafe' without a '// SAFETY:' comment explaining why the invariants hold",
+      "location": "line 17"
+    },
+    {
+      "type": "rust_transmute",
+      "severity": "high",
+      "message": "'mem::transmute' reinterprets memory unchecked \u2014 prefer a safe conversion (From, to_ne_bytes, pointer casts)",
+      "location": "line 23"
+    },
+    {
+      "type": "rust_utf8_unchecked",
+      "severity": "high",
+      "message": "'from_utf8_unchecked' is undefined behavior on invalid input \u2014 use 'from_utf8' and handle the error",
+      "location": "line 29"
+    },
+    {
+      "type": "rust_unwrap",
+      "severity": "medium",
+      "message": "'.unwrap()' outside tests panics on failure \u2014 propagate with '?' or handle the case",
+      "location": "line 34"
+    },
+    {
+      "type": "rust_weak_expect",
+      "severity": "medium",
+      "message": "'.expect(\"todo\")' does not explain the invariant that makes the panic impossible",
+      "location": "line 39"
+    },
+    {
+      "type": "rust_panic_in_result_fn",
+      "severity": "medium",
+      "message": "'panic!' in a function that returns Result \u2014 return an Err instead",
+      "location": "line 45"
+    },
+    {
+      "type": "rust_blocking_in_async",
+      "severity": "high",
+      "message": "'std::fs::read_to_string' blocks the async runtime \u2014 use the async equivalent or spawn_blocking",
+      "location": "line 52"
+    },
+    {
+      "type": "rust_lock_across_await",
+      "severity": "high",
+      "message": "std lock guard 'hits' is held across '.await' \u2014 can deadlock; drop it first or use tokio::sync",
+      "location": "line 57"
+    },
+    {
+      "type": "rust_detached_spawn",
+      "severity": "medium",
+      "message": "JoinHandle from 'tokio::spawn' is discarded \u2014 panics in the task go unnoticed",
+      "location": "line 66"
+    },
+    {
+      "type": "rust_unjustified_allow",
+      "severity": "low",
+      "message": "'allow(dead_code)' suppresses a lint without a stated reason",
+      "location": "line 10"
+    }
+  ],
+  "solid_violations": [],
+  "function_details": [
+    {
+      "name": "first_byte",
+      "parameters": 1,
+      "lines": 6,
+      "complexity": 1
+    },
+    {
+      "name": "float_bits",
+      "parameters": 1,
+      "lines": 7,
+      "complexity": 3
+    },
+    {
+      "name": "to_text",
+      "parameters": 1,
+      "lines": 7,
+      "complexity": 1
+    },
+    {
+      "name": "parse_port",
+      "parameters": 1,
+      "lines": 6,
+      "complexity": 1
+    },
+    {
+      "name": "parse_host",
+      "parameters": 1,
+      "lines": 6,
+      "complexity": 1
+    },
+    {
+      "name": "validate",
+      "parameters": 1,
+      "lines": 9,
+      "complexity": 2
+    },
+    {
+      "name": "load_config",
+      "parameters": 1,
+      "lines": 6,
+      "complexity": 1
+    },
+    {
+      "name": "record_hit",
+      "parameters": 1,
+      "lines": 8,
+      "complexity": 2
+    },
+    {
+      "name": "notify",
+      "parameters": 0,
+      "lines": 3,
+      "complexity": 1
+    },
+    {
+      "name": "start",
+      "parameters": 0,
+      "lines": 5,
+      "complexity": 1
+    }
+  ],
+  "class_details": [
+    {
+      "name": "Counter",
+      "methods": 10,
+      "lines": 58
+    }
+  ]
+}

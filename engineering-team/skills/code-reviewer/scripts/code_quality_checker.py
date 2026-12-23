@@ -163,10 +163,12 @@ def find_functions(content: str, language: str) -> List[Dict]:
         ),
         # C++: like C but also catches `ClassName::method(...)` definitions
         # and template return types like `std::vector<int>`.
+        # The return type is one flat character class: nesting it in a repeated
+        # group backtracks exponentially on real headers.
         "cpp": (
             r"^(?:static\s+|inline\s+|extern\s+|const\s+|virtual\s+|"
             r"explicit\s+|constexpr\s+|noexcept\s+)*"
-            r"(?:[\w:\*<>&,\s]+\s+\**)+"
+            r"[\w:\*<>&,\s]+\s\**"
             r"(?!(?:if|while|for|switch|return|sizeof)\b)"
             r"(\w+)(?:::\w+)?\s*\(([^)]*)\)\s*(?:const\s*)?"
             r"(?:noexcept\s*)?(?:override\s*)?(?:final\s*)?\{"
@@ -302,7 +304,7 @@ def find_classes(content: str, language: str) -> List[Dict]:
             ),
             "cpp": (
                 r"^(?:static\s+|inline\s+|virtual\s+|explicit\s+|"
-                r"constexpr\s+)*(?:[\w:\*<>&,\s]+\s+\**)+"
+                r"constexpr\s+)*[\w:\*<>&,\s]+\s\**"
                 r"(?!(?:if|while|for|switch|return|sizeof)\b)"
                 r"\w+(?:::\w+)?\s*\([^)]*\)"
             ),
@@ -739,6 +741,526 @@ def check_c_specific_smells(content: str) -> List[Dict]:
     return smells
 
 
+_CPP_TOKENS = re.compile(
+    r"(?P<comment>//[^\n]*|/\*.*?(?:\*/|\Z))"
+    r"|(?P<string>R\"(?P<delim>[^()\\\s]{0,16})\(.*?\)(?P=delim)\""
+    r"|\"(?:\\.|[^\"\\\n])*\""
+    # The lookbehind keeps digit separators (1'000'000) out of char literals.
+    r"|(?<![0-9a-fA-F])'(?:\\.|[^'\\\n])+')",
+    re.DOTALL,
+)
+
+_RUST_TOKENS = re.compile(
+    r"(?P<comment>//[^\n]*|/\*)"
+    r"|(?P<string>\b[bc]?r(?P<delim>#*)\".*?\"(?P=delim)"
+    r"|\"(?:\\.|[^\"\\])*\""
+    # Exactly one character, so lifetimes ('a) are left alone.
+    r"|'(?:\\(?:x[0-9a-fA-F]{2}|u\{[^}]*\}|.)|[^'\\\n])')",
+    re.DOTALL,
+)
+
+
+def _mask_comments_and_strings(content: str, tokens: "re.Pattern") -> str:
+    """Blank out comments and literal contents with spaces.
+
+    Length and newlines are preserved, so an offset in the result is the same
+    offset in the original file. Literals keep a quote at each end.
+    """
+    out = []
+    pos = 0
+    while True:
+        match = tokens.search(content, pos)
+        if not match:
+            break
+        start, end = match.span()
+        if match.group() == "/*":  # Rust block comments nest
+            depth = 1
+            while depth and end < len(content):
+                if content.startswith("/*", end):
+                    depth += 1
+                    end += 2
+                elif content.startswith("*/", end):
+                    depth -= 1
+                    end += 2
+                else:
+                    end += 1
+        blank = re.sub(r"[^\n]", " ", content[start:end])
+        if match.group("string"):
+            quote = content[end - 1] if content[end - 1] in "\"'" else '"'
+            blank = quote + blank[1:-1] + quote
+        out.append(content[pos:start])
+        out.append(blank)
+        pos = end
+    out.append(content[pos:])
+    return "".join(out)
+
+
+def _line_of(content: str, offset: int) -> str:
+    """Format an offset as the 1-based `line N` location string."""
+    return f"line {content.count(chr(10), 0, offset) + 1}"
+
+
+def _matching_close(code: str, open_pos: int) -> int:
+    """Return the offset of the bracket closing the one at `open_pos`.
+
+    Expects masked code. Returns the end of the file when unbalanced.
+    """
+    opener = code[open_pos]
+    closer = {"{": "}", "(": ")"}[opener]
+    depth = 0
+    for i in range(open_pos, len(code)):
+        if code[i] == opener:
+            depth += 1
+        elif code[i] == closer:
+            depth -= 1
+            if depth == 0:
+                return i
+    return len(code)
+
+
+def check_cpp_specific_smells(content: str) -> List[Dict]:
+    """C++-specific code smells documented in languages/cpp.md.
+
+    Focuses on ownership (raw new/delete), polymorphic destruction,
+    swallowed exceptions and the C-library calls that bypass bounds checks.
+    """
+    smells: List[Dict] = []
+    code = _mask_comments_and_strings(content, _CPP_TOKENS)
+
+    def add(kind: str, severity: str, message: str, offset: int) -> None:
+        smells.append({
+            "type": f"cpp_{kind}",
+            "severity": severity,
+            "message": message,
+            "location": _line_of(code, offset),
+        })
+
+    destructors = []
+    for m in re.finditer(
+        r"~\w+\s*\([^)]*\)\s*(?:noexcept\b\s*(?:\([^)]*\)\s*)?|override\b\s*|"
+        r"final\b\s*)*\{",
+        code,
+    ):
+        destructors.append((m.end(), _matching_close(code, m.end() - 1)))
+
+    # 1. Raw `new` not handed straight to a smart pointer. Placement new
+    # (`new (buf) T`) allocates nothing, so it is not matched.
+    smart_wrap = re.compile(
+        r"(?:\w+_ptr\s*<[^;]*>\s*\w*\s*[({]|\breset\s*\()\s*$"
+    )
+    for m in re.finditer(
+        r"\bnew\b\s*(?:\(\s*std::nothrow\s*\)\s*)?([A-Za-z_:][\w:]*)", code
+    ):
+        before = code[max(0, m.start() - 200):m.start()]
+        if before.rstrip().endswith("operator") or smart_wrap.search(before):
+            continue
+        add(
+            "raw_new", "medium",
+            f"Raw 'new {m.group(1)}' — wrap ownership in std::make_unique / "
+            "std::make_shared",
+            m.start(),
+        )
+
+    # 2. Manual `delete` outside a destructor. `= delete` declares a deleted
+    # function and `operator delete` is an overload; neither frees memory.
+    for m in re.finditer(r"\bdelete\b\s*(?:\[\s*\]\s*)?(?=[\w(*:])", code):
+        before = code[max(0, m.start() - 40):m.start()].rstrip()
+        if before.endswith(("=", "operator")):
+            continue
+        if any(start <= m.start() < end for start, end in destructors):
+            continue
+        add(
+            "manual_delete", "medium",
+            "Manual 'delete' outside a destructor — ownership is unclear; "
+            "use a smart pointer or RAII wrapper",
+            m.start(),
+        )
+
+    # 3. reinterpret_cast — type punning that needs a justification.
+    for m in re.finditer(r"\breinterpret_cast\s*<", code):
+        add(
+            "reinterpret_cast", "medium",
+            "'reinterpret_cast' bypasses the type system — justify it or use "
+            "static_cast / std::bit_cast",
+            m.start(),
+        )
+
+    # 4. Polymorphic base class without a virtual destructor. Derived classes
+    # are skipped (the base may already have one), as are `final` classes and
+    # the protected non-virtual destructor form (C++ Core Guidelines C.35).
+    class_def = re.compile(
+        r"\b(?P<key>class|struct)\s+"
+        r"(?:(?:alignas\s*\([^)]*\)|\[\[[^\]]*\]\]|\w+)\s+){0,2}?"
+        r"(?P<name>\w+)\s*(?P<final>\bfinal\b\s*)?(?P<bases>:[^;{()]*)?\{"
+    )
+    for m in class_def.finditer(code):
+        if m.group("final") or m.group("bases"):
+            continue
+        body = code[m.end():_matching_close(code, m.end() - 1)]
+        # Drop nested blocks so inner classes and method bodies don't count.
+        while True:
+            flat = re.sub(r"\{[^{}]*\}", ";", body)
+            if flat == body:
+                break
+            body = flat
+        if not re.search(r"\bvirtual\b", body):
+            continue
+        if re.search(r"\bvirtual\b[^;{}()]*~", body):
+            continue
+        dtor = re.search(r"~\w+\s*\(", body)
+        if dtor:
+            access = re.findall(
+                r"\b(public|protected|private)\s*:(?!:)", body[:dtor.start()]
+            )
+            if access and access[-1] == "protected":
+                continue
+        add(
+            "missing_virtual_destructor", "high",
+            f"'{m.group('name')}' has virtual methods but no virtual "
+            "destructor — deleting through a base pointer is undefined "
+            "behavior",
+            m.start(),
+        )
+
+    # 5. Swallowed exceptions: any empty handler, or a `catch (...)` that
+    # neither rethrows, terminates nor reports.
+    handled = re.compile(
+        r"\bthrow\b|current_exception|terminate|abort|exit|log|cerr|print|"
+        r"report|warn|error",
+        re.IGNORECASE,
+    )
+    for m in re.finditer(r"\bcatch\s*\(([^)]*)\)\s*\{", code):
+        body = code[m.end():_matching_close(code, m.end() - 1)]
+        catch_all = m.group(1).strip() == "..."
+        if not body.strip() or (catch_all and not handled.search(body)):
+            add(
+                "swallowed_exception", "high",
+                f"'catch ({m.group(1).strip()})' swallows the exception "
+                "without logging or rethrowing",
+                m.start(),
+            )
+
+    # 6. Throwing from a destructor (bodies with their own try are skipped).
+    for start, end in destructors:
+        throw = re.search(r"\bthrow\b", code[start:end])
+        if throw and not re.search(r"\btry\b", code[start:end]):
+            add(
+                "throw_in_destructor", "high",
+                "Exception thrown from a destructor — calls std::terminate",
+                start + throw.start(),
+            )
+
+    # 7. Unbounded C string functions.
+    banned = {
+        "gets": "no bounds check, removed in C++14 (CWE-242) — use std::getline",
+        "strcpy": "no bounds check — use std::string",
+        "strcat": "no bounds check — use std::string",
+        "sprintf": "no bounds check — use std::format or snprintf",
+        "vsprintf": "no bounds check — use vsnprintf",
+    }
+    for fn, reason in banned.items():
+        for m in re.finditer(rf"(?<![\w.>]){fn}\s*\(", code):
+            add(f"banned_{fn}", "high", f"'{fn}()' is unsafe: {reason}", m.start())
+
+    # 8. Format string taken from a variable (CWE-134). ALL_CAPS names are
+    # assumed to be literal macros.
+    for m in re.finditer(
+        r"(?<![\w.>])(?:printf\s*\(|(?:fprintf|syslog)\s*\([^,()]+,)\s*"
+        r"([A-Za-z_]\w*)(?:\.(?:c_str|data)\s*\(\s*\))?\s*[,)]",
+        code,
+    ):
+        if m.group(1).isupper():
+            continue
+        add(
+            "format_string", "high",
+            f"'{m.group(1)}' used as a format string — CWE-134 format string "
+            "vulnerability",
+            m.start(),
+        )
+
+    # 9. Detached threads outlive whatever they reference.
+    if re.search(r"\bj?thread\b", code):
+        for m in re.finditer(r"\.\s*detach\s*\(\s*\)", code):
+            add(
+                "detached_thread", "medium",
+                "Detached thread has no lifetime coordination — join it or "
+                "use std::jthread",
+                m.start(),
+            )
+
+    # 10. std::endl inside a loop flushes on every iteration.
+    flushes = set()
+    for m in re.finditer(r"\b(?:for|while)\s*\(|\bdo\s*\{", code):
+        start = m.end() - 1
+        if code[start] == "(":
+            start = _matching_close(code, start) + 1
+            while start < len(code) and code[start].isspace():
+                start += 1
+        if code.startswith("{", start):
+            end = _matching_close(code, start)
+        else:
+            end = code.find(";", start)
+            end = len(code) if end == -1 else end
+        for flush in re.finditer(r"\bendl\b", code[start:end]):
+            flushes.add(start + flush.start())
+    for offset in sorted(flushes):
+        add(
+            "endl_in_loop", "low",
+            "'std::endl' in a loop flushes the stream every iteration — "
+            "prefer '\\n'",
+            offset,
+        )
+
+    return smells
+
+
+def _is_rust_test_file(filepath: Path) -> bool:
+    """True for Cargo's `tests/` and `benches/` targets and `tests.rs` modules."""
+    parts = filepath.parts[:-1]
+    if "src" in parts:
+        last_src = len(parts) - 1 - parts[::-1].index("src")
+        parts = parts[last_src:]
+    return filepath.stem == "tests" or "tests" in parts or "benches" in parts
+
+
+def _rust_body_start(code: str, pos: int) -> Optional[int]:
+    """Return the offset of the `{` opening the item at `pos`, or None if the
+    item ends in `;` first. Brackets are skipped so `[u8; 4]` is not an end."""
+    depth = 0
+    for i in range(pos, len(code)):
+        char = code[i]
+        if char in "([":
+            depth += 1
+        elif char in ")]":
+            depth -= 1
+        elif depth == 0 and char == "{":
+            return i
+        elif depth == 0 and char == ";":
+            return None
+    return None
+
+
+def _has_safety_comment(content: str, code: str, offset: int) -> bool:
+    """Look for a `SAFETY:` comment on the line of `offset`, just inside the
+    block, or in the comments directly above the statement."""
+    raw_lines = content.split("\n")
+    code_lines = code.split("\n")
+    index = code.count("\n", 0, offset)
+
+    def mentions_safety(i: int) -> bool:
+        # Only comment text counts, not identifiers such as `safety_check`.
+        comment = re.search(r"//.*|/\*.*|^\s*\*.*", raw_lines[i])
+        return bool(comment and re.search(r"\bsafety\s*:|#\s*safety\b", comment.group(), re.I))
+
+    if mentions_safety(index):
+        return True
+    if index + 1 < len(raw_lines) and not code_lines[index + 1].strip():
+        if mentions_safety(index + 1):
+            return True
+    for i in range(index - 1, -1, -1):
+        stripped = code_lines[i].strip()
+        if not raw_lines[i].strip():
+            return False
+        if mentions_safety(i):
+            return True
+        # Keep climbing over comments, attributes and an unfinished statement.
+        if stripped and not stripped.startswith("#") and stripped[-1] not in "=(,":
+            return False
+    return False
+
+
+def check_rust_specific_smells(content: str, is_test_file: bool = False) -> List[Dict]:
+    """Rust-specific code smells documented in languages/rust.md.
+
+    Focuses on `unsafe` discipline, panics in production paths and blocking
+    the async runtime. Panic checks are skipped in test code, where
+    `.unwrap()` is idiomatic.
+    """
+    smells: List[Dict] = []
+    code = _mask_comments_and_strings(content, _RUST_TOKENS)
+
+    def add(kind: str, severity: str, message: str, offset: int) -> None:
+        smells.append({
+            "type": f"rust_{kind}",
+            "severity": severity,
+            "message": message,
+            "location": _line_of(code, offset),
+        })
+
+    # Same text with `#[test]` functions and `#[cfg(test)]` items blanked.
+    production = "" if is_test_file else code
+    if production:
+        for m in re.finditer(
+            r"#\[\s*(?:cfg\s*\(\s*(?:test\b|(?:all|any)\s*\((?![^\]]*\bnot\b)"
+            r"[^\]]*\btest\b)[^\]]*|(?:\w+::)*test\b[^\]]*)\]",
+            code,
+        ):
+            body = _rust_body_start(code, m.end())
+            if body is None:
+                continue
+            end = _matching_close(code, body)
+            blank = re.sub(r"[^\n]", " ", code[m.start():end])
+            production = production[:m.start()] + blank + production[end:]
+
+    # 1. `unsafe` block or impl without a SAFETY comment. `unsafe fn` only
+    # moves the obligation to the caller, so it is not matched.
+    for m in re.finditer(r"\bunsafe\s*(?:\{|impl\b)", code):
+        if not _has_safety_comment(content, code, m.start()):
+            add(
+                "undocumented_unsafe", "high",
+                "'unsafe' without a '// SAFETY:' comment explaining why the "
+                "invariants hold",
+                m.start(),
+            )
+
+    # 2. transmute and unchecked UTF-8 conversion.
+    for m in re.finditer(r"\btransmute(?:_copy)?\s*(?:::\s*<[^;(]*>\s*)?\(", code):
+        add(
+            "transmute", "high",
+            "'mem::transmute' reinterprets memory unchecked — prefer a safe "
+            "conversion (From, to_ne_bytes, pointer casts)",
+            m.start(),
+        )
+    for m in re.finditer(r"\bfrom_utf8_unchecked(?:_mut)?\s*\(", code):
+        add(
+            "utf8_unchecked", "high",
+            "'from_utf8_unchecked' is undefined behavior on invalid input — "
+            "use 'from_utf8' and handle the error",
+            m.start(),
+        )
+
+    # 3. Panics in production paths.
+    for m in re.finditer(r"\.\s*unwrap\s*\(\s*\)", production):
+        add(
+            "unwrap", "medium",
+            "'.unwrap()' outside tests panics on failure — propagate with '?' "
+            "or handle the case",
+            m.start(),
+        )
+    for m in re.finditer(r"\.\s*expect\s*\(\s*(\"[^\"]*\")\s*\)", production):
+        text = content[m.start(1) + 1:m.end(1) - 1].strip()
+        if text.lower() in ("", "todo", "fixme", "tbd", "xxx"):
+            add(
+                "weak_expect", "medium",
+                f"'.expect(\"{text}\")' does not explain the invariant that "
+                "makes the panic impossible",
+                m.start(),
+            )
+    panics = set()
+    for m in re.finditer(r"\bfn\s+\w+", production):
+        body = _rust_body_start(production, m.end())
+        if body is None:
+            continue
+        if not re.search(r"->[^{]*Result\b", production[m.end():body]):
+            continue
+        end = _matching_close(production, body)
+        for panic in re.finditer(r"\bpanic!", production[body:end]):
+            panics.add(body + panic.start())
+    for offset in sorted(panics):
+        add(
+            "panic_in_result_fn", "medium",
+            "'panic!' in a function that returns Result — return an Err "
+            "instead",
+            offset,
+        )
+
+    # 4. Blocking std calls inside async code. Closures passed to
+    # spawn_blocking / block_in_place are the recommended fix, so skip them.
+    async_code = code
+    for m in re.finditer(r"\b(?:spawn_blocking|block_in_place)\s*\(", code):
+        end = _matching_close(code, m.end() - 1)
+        blank = re.sub(r"[^\n]", " ", code[m.end():end])
+        async_code = async_code[:m.end()] + blank + async_code[end:]
+    blocking = [
+        r"\bstd::fs::(?:[a-z_]+\s*\(|(?:File|OpenOptions)::)",
+        r"\bstd::net::(?:TcpStream|TcpListener|UdpSocket)::",
+        r"\bstd::thread::sleep\s*\(",
+    ]
+    std_imports = " ".join(re.findall(r"\buse\s+std::([^;]*);", code))
+    short_forms = {
+        r"\bfs\b(?!\s*::)|\bfs::\{[^}]*\bself\b":
+            r"(?<!::)\bfs::(?:[a-z_]+\s*\(|(?:File|OpenOptions)::)",
+        r"\bfs::(?:\{[^}]*)?\bFile\b": r"(?<!::)\bFile::(?:open|create)\s*\(",
+        r"\bnet::(?:\{[^}]*)?\bTcpStream\b": r"(?<!::)\bTcpStream::connect",
+        r"\bnet::(?:\{[^}]*)?\bTcpListener\b": r"(?<!::)\bTcpListener::bind",
+        r"\bthread\b": r"(?<!::)\bthread::sleep\s*\(",
+    }
+    for imported, call in short_forms.items():
+        if re.search(imported, std_imports):
+            blocking.append(call)
+    blocking_call = re.compile("|".join(blocking))
+    blocked = {}
+    for m in re.finditer(r"\basync\s+(?:move\s*)?(?=\{|(?:unsafe\s+)?fn\b)", async_code):
+        body = _rust_body_start(async_code, m.end())
+        if body is None:
+            continue
+        end = _matching_close(async_code, body)
+        for call in blocking_call.finditer(async_code, body, end):
+            blocked[call.start()] = call.group().rstrip("(: ")
+    for offset in sorted(blocked):
+        add(
+            "blocking_in_async", "high",
+            f"'{blocked[offset]}' blocks the async runtime — use the async "
+            "equivalent or spawn_blocking",
+            offset,
+        )
+
+    # 5. std Mutex / RwLock guard alive across an await. `.lock().unwrap()`
+    # identifies the std types; tokio's lock is awaited instead.
+    guard = re.compile(
+        r"\blet\s+(?:mut\s+)?(\w+)\s*(?::[^=;]+)?=\s*[^;{}]*?"
+        r"\.\s*(?:lock|read|write)\s*\(\s*\)\s*"
+        r"\.\s*(?:unwrap\s*\(\s*\)|expect\s*\([^)]*\))\s*;"
+    )
+    for m in guard.finditer(code):
+        # The guard lives until its block closes or it is dropped explicitly.
+        depth = 0
+        end = m.end()
+        while end < len(code) and depth >= 0:
+            depth += {"{": 1, "}": -1}.get(code[end], 0)
+            end += 1
+        scope = code[m.end():end]
+        dropped = re.search(rf"\bdrop\s*\(\s*{m.group(1)}\s*\)", scope)
+        if dropped:
+            scope = scope[:dropped.start()]
+        if re.search(r"\.\s*await\b", scope):
+            add(
+                "lock_across_await", "high",
+                f"std lock guard '{m.group(1)}' is held across '.await' — can "
+                "deadlock; drop it first or use tokio::sync",
+                m.start(),
+            )
+
+    # 6. Spawned task or thread whose JoinHandle is discarded.
+    for m in re.finditer(
+        r"(?<=[;{}])\s*((?:tokio::(?:task::)?|(?:std::)?thread::)spawn)\s*\(", code
+    ):
+        end = _matching_close(code, m.end() - 1)
+        if code[end + 1:].lstrip().startswith(";"):
+            add(
+                "detached_spawn", "medium",
+                f"JoinHandle from '{m.group(1)}' is discarded — panics in the "
+                "task go unnoticed",
+                m.start(1),
+            )
+
+    # 7. Lint suppression without a reason (`reason = "..."` or a trailing
+    # comment on the same line).
+    for m in re.finditer(r"#!?\[\s*allow\s*\(([^\]]*)\)\s*\]", code):
+        line_end = content.find("\n", m.end())
+        trailing = content[m.end():line_end if line_end != -1 else len(content)]
+        if re.search(r"\breason\s*=", m.group(1)) or "//" in trailing:
+            continue
+        add(
+            "unjustified_allow", "low",
+            f"'allow({' '.join(m.group(1).split())})' suppresses a lint "
+            "without a stated reason",
+            m.start(),
+        )
+
+    return smells
+
+
 def check_solid_violations(content: str) -> List[Dict]:
     """Check for potential SOLID principle violations."""
     violations = []
@@ -853,6 +1375,10 @@ def analyze_file(filepath: Path) -> Dict:
         smells.extend(check_java_specific_smells(content))
     if language == "c":
         smells.extend(check_c_specific_smells(content))
+    if language == "cpp":
+        smells.extend(check_cpp_specific_smells(content))
+    if language == "rust":
+        smells.extend(check_rust_specific_smells(content, _is_rust_test_file(filepath)))
     violations = check_solid_violations(content)
     score = calculate_quality_score(line_metrics, functions, classes, smells, violations)
 

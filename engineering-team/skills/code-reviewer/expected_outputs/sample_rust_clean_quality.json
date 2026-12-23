@@ -1,0 +1,88 @@
+{
+  "file": "/home/user/claude-skills/engineering-team/skills/code-reviewer/assets/sample_rust_clean.rs",
+  "language": "rust",
+  "metrics": {
+    "lines": {
+      "total": 78,
+      "code": 51,
+      "blank": 15,
+      "comment": 12
+    },
+    "functions": 11,
+    "classes": 1,
+    "avg_complexity": 1.5
+  },
+  "quality_score": 100,
+  "grade": "A",
+  "smells": [],
+  "solid_violations": [],
+  "function_details": [
+    {
+      "name": "first_byte",
+      "parameters": 1,
+      "lines": 9,
+      "complexity": 3
+    },
+    {
+      "name": "float_bits",
+      "parameters": 1,
+      "lines": 6,
+      "complexity": 1
+    },
+    {
+      "name": "to_text",
+      "parameters": 1,
+      "lines": 5,
+      "complexity": 1
+    },
+    {
+      "name": "parse_port",
+      "parameters": 1,
+      "lines": 6,
+      "complexity": 1
+    },
+    {
+      "name": "parse_host",
+      "parameters": 1,
+      "lines": 5,
+      "complexity": 1
+    },
+    {
+      "name": "validate",
+      "parameters": 1,
+      "lines": 8,
+      "complexity": 2
+    },
+    {
+      "name": "load_config",
+      "parameters": 1,
+      "lines": 6,
+      "complexity": 1
+    },
+    {
+      "name": "record_hit",
+      "parameters": 1,
+      "lines": 10,
+      "complexity": 2
+    },
+    {
+      "name": "notify",
+      "parameters": 0,
+      "lines": 3,
+      "complexity": 1
+    },
+    {
+      "name": "start",
+      "parameters": 0,
+      "lines": 13,
+      "complexity": 2
+    }
+  ],
+  "class_details": [
+    {
+      "name": "Counter",
+      "methods": 11,
+      "lines": 71
+    }
+  ]
+}
