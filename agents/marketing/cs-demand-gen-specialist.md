@@ -42,7 +42,7 @@ It holds ICP, positioning, personas, and competitive landscape — required befo
 
 - **CAC Calculator**
   - **Path:** `../../marketing-skill/skills/marketing-demand-acquisition/scripts/calculate_cac.py`
-  - **Usage:** `python3 ../../marketing-skill/skills/marketing-demand-acquisition/scripts/calculate_cac.py` — runs on the channel table embedded in `main()` (it takes **no CLI arguments**; edit the `example_data` list with real spend/customers per channel, then run)
+  - **Usage:** `python3 ../../marketing-skill/skills/marketing-demand-acquisition/scripts/calculate_cac.py --file channels.json` — reads a JSON list of `{"channel", "spend", "customers"}` entries (`--file -` reads stdin; template in the skill's `assets/sample_channels.json`; no args runs built-in example data)
   - **Output:** per-channel CAC + blended CAC, printed against B2B SaaS Series A benchmarks (LinkedIn $150-400, Google Search $80-250, SEO $50-150, blended target <$300)
 - **Knowledge bases:**
   - `../../marketing-skill/skills/marketing-demand-acquisition/references/attribution-guide.md` — multi-touch attribution models (W-shaped 40-20-40 recommended for hybrid PLG/Sales), dashboards
@@ -83,7 +83,7 @@ It holds ICP, positioning, personas, and competitive landscape — required befo
 **Steps:**
 1. **Context** — read `.claude/product-marketing-context.md`; confirm objective, monthly budget, target CAC, ICP.
 2. **Channel selection** — apply the channel-selection matrix and budget-allocation table in the demand-acquisition SKILL.md; pull structures from `../../marketing-skill/skills/marketing-demand-acquisition/references/campaign-templates.md`.
-3. **Baseline CAC** — edit the channel table in `calculate_cac.py` with current spend/customers and run it: `python3 ../../marketing-skill/skills/marketing-demand-acquisition/scripts/calculate_cac.py`; compare each channel against its benchmark range.
+3. **Baseline CAC** — put current spend/customers per channel in a JSON file and run `python3 ../../marketing-skill/skills/marketing-demand-acquisition/scripts/calculate_cac.py --file channels.json`; compare each channel against its benchmark range.
 4. **UTM + automation** — define the UTM structure from the SKILL.md and lead-scoring/routing workflows from `../../marketing-skill/skills/marketing-demand-acquisition/references/hubspot-workflows.md`.
 5. **Verification** — the skill's own gate: push a test lead through and confirm UTM parameters appear on the CRM contact record before any spend scales; every channel's planned CAC must sit inside its benchmark range or carry an explicit justification.
 

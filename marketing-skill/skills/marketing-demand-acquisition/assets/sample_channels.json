@@ -1,0 +1,6 @@
+[
+  {"channel": "LinkedIn Ads", "spend": 15000, "customers": 10},
+  {"channel": "Google Search", "spend": 12000, "customers": 20},
+  {"channel": "SEO/Organic", "spend": 5000, "customers": 15},
+  {"channel": "Partnerships", "spend": 3000, "customers": 5}
+]
