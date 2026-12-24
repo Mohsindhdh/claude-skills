@@ -77,6 +77,7 @@ All paths are relative to `marketing-skill/`.
 | Cold outbound email | `skills/cold-email/` |
 | Paid ads (Google/Meta/LinkedIn) | `skills/paid-ads/` |
 | Ad creative + copy | `skills/ad-creative/` |
+| Whole social team, plan to posts to review | `skills/social-media-team/` |
 | Social calendar + management | `skills/social-media-manager/` |
 | Platform-native social posts | `skills/social-content/` |
 | X/Twitter growth | `skills/x-twitter-growth/` |
