@@ -783,7 +783,7 @@ python content-creator/scripts/seo_optimizer.py article.md "primary" "secondary,
 **CAC Calculator:**
 ```bash
 # Calculate customer acquisition cost
-python marketing-demand-acquisition/scripts/calculate_cac.py
+python marketing-demand-acquisition/scripts/calculate_cac.py --file channels.json
 ```
 
 ---
