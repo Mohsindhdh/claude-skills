@@ -1,0 +1,166 @@
+{
+  "file": "/home/user/claude-skills/engineering-team/skills/code-reviewer/assets/sample_cpp_smells.cpp",
+  "language": "cpp",
+  "metrics": {
+    "lines": {
+      "total": 94,
+      "code": 53,
+      "blank": 19,
+      "comment": 22
+    },
+    "functions": 7,
+    "classes": 2,
+    "avg_complexity": 4.4
+  },
+  "quality_score": 0,
+  "grade": "F",
+  "smells": [
+    {
+      "type": "long_function",
+      "severity": "medium",
+      "message": "Function 'area' has 73 lines (max: 50)",
+      "location": "area"
+    },
+    {
+      "type": "long_function",
+      "severity": "medium",
+      "message": "Function 'leaky_ownership' has 55 lines (max: 50)",
+      "location": "leaky_ownership"
+    },
+    {
+      "type": "cpp_raw_new",
+      "severity": "medium",
+      "message": "Raw 'new Shape' \u2014 wrap ownership in std::make_unique / std::make_shared",
+      "location": "line 42"
+    },
+    {
+      "type": "cpp_manual_delete",
+      "severity": "medium",
+      "message": "Manual 'delete' outside a destructor \u2014 ownership is unclear; use a smart pointer or RAII wrapper",
+      "location": "line 45"
+    },
+    {
+      "type": "cpp_reinterpret_cast",
+      "severity": "medium",
+      "message": "'reinterpret_cast' bypasses the type system \u2014 justify it or use static_cast / std::bit_cast",
+      "location": "line 51"
+    },
+    {
+      "type": "cpp_missing_virtual_destructor",
+      "severity": "high",
+      "message": "'Shape' has virtual methods but no virtual destructor \u2014 deleting through a base pointer is undefined behavior",
+      "location": "line 20"
+    },
+    {
+      "type": "cpp_swallowed_exception",
+      "severity": "high",
+      "message": "'catch (const std::runtime_error &e)' swallows the exception without logging or rethrowing",
+      "location": "line 58"
+    },
+    {
+      "type": "cpp_swallowed_exception",
+      "severity": "high",
+      "message": "'catch (...)' swallows the exception without logging or rethrowing",
+      "location": "line 60"
+    },
+    {
+      "type": "cpp_throw_in_destructor",
+      "severity": "high",
+      "message": "Exception thrown from a destructor \u2014 calls std::terminate",
+      "location": "line 31"
+    },
+    {
+      "type": "cpp_banned_strcpy",
+      "severity": "high",
+      "message": "'strcpy()' is unsafe: no bounds check \u2014 use std::string",
+      "location": "line 71"
+    },
+    {
+      "type": "cpp_banned_strcat",
+      "severity": "high",
+      "message": "'strcat()' is unsafe: no bounds check \u2014 use std::string",
+      "location": "line 73"
+    },
+    {
+      "type": "cpp_banned_sprintf",
+      "severity": "high",
+      "message": "'sprintf()' is unsafe: no bounds check \u2014 use std::format or snprintf",
+      "location": "line 75"
+    },
+    {
+      "type": "cpp_format_string",
+      "severity": "high",
+      "message": "'input' used as a format string \u2014 CWE-134 format string vulnerability",
+      "location": "line 77"
+    },
+    {
+      "type": "cpp_detached_thread",
+      "severity": "medium",
+      "message": "Detached thread has no lifetime coordination \u2014 join it or use std::jthread",
+      "location": "line 84"
+    },
+    {
+      "type": "cpp_endl_in_loop",
+      "severity": "low",
+      "message": "'std::endl' in a loop flushes the stream every iteration \u2014 prefer '\\n'",
+      "location": "line 91"
+    }
+  ],
+  "solid_violations": [],
+  "function_details": [
+    {
+      "name": "area",
+      "parameters": 0,
+      "lines": 73,
+      "complexity": 7
+    },
+    {
+      "name": "leaky_ownership",
+      "parameters": 0,
+      "lines": 55,
+      "complexity": 6
+    },
+    {
+      "name": "read_header",
+      "parameters": 1,
+      "lines": 46,
+      "complexity": 6
+    },
+    {
+      "name": "swallow_everything",
+      "parameters": 0,
+      "lines": 40,
+      "complexity": 6
+    },
+    {
+      "name": "unsafe_strings",
+      "parameters": 1,
+      "lines": 27,
+      "complexity": 2
+    },
+    {
+      "name": "fire_and_forget",
+      "parameters": 0,
+      "lines": 14,
+      "complexity": 2
+    },
+    {
+      "name": "print_all",
+      "parameters": 1,
+      "lines": 7,
+      "complexity": 2
+    }
+  ],
+  "class_details": [
+    {
+      "name": "Shape",
+      "methods": 0,
+      "lines": 7
+    },
+    {
+      "name": "Connection",
+      "methods": 0,
+      "lines": 69
+    }
+  ]
+}

@@ -5,6 +5,23 @@ All notable changes to the Claude Skills Library will be documented in this file
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased] — code-reviewer: C++ and Rust smell detectors + fixtures
+
+### Added — language-specific smell packs for C++ and Rust
+
+`code_quality_checker.py` now gives C++ and Rust specific findings, as it already did for C#, Java and C. Rules come from `languages/cpp.md` and `languages/rust.md`.
+
+- **`check_cpp_specific_smells()`** — raw `new`, `delete` outside a destructor, `reinterpret_cast`, missing virtual destructor on a polymorphic base, swallowed exceptions, exceptions thrown from destructors, banned C string functions (`gets`, `strcpy`, `strcat`, `sprintf`, `vsprintf`), non-literal format strings (CWE-134), detached threads, `std::endl` in loops.
+- **`check_rust_specific_smells()`** — `unsafe` without a `// SAFETY:` comment, `transmute`, `from_utf8_unchecked`, `.unwrap()` and uninformative `.expect()`, `panic!` in functions returning `Result`, blocking `std` calls in async code, `std` lock guards held across `.await`, discarded `JoinHandle`s, `#[allow(...)]` without a reason. Panic checks skip `#[test]` functions, `#[cfg(test)]` items, `tests/`, `benches/` and `tests.rs`.
+- Both detectors ignore text inside comments and string literals, and report real line numbers.
+- **Fixtures** — `assets/sample_{cpp,rust}_{smells,clean}` with committed output in `expected_outputs/`. The clean fixtures have 0 language-specific hits.
+
+### Fixed — C++ files could hang the analyzer
+
+The C++ function and method patterns backtracked exponentially, so `code_quality_checker.py` never finished on many real headers (13 of 60 sampled from `/usr/include` exceeded 4 seconds; now all finish in about 0.1). The replacement patterns match the same text.
+
+**Not yet:** language-specific detectors for Python, Kotlin, PHP, Ruby, Dart, Go, Swift, TypeScript and JavaScript.
+
 ## [Unreleased] — housekeeping: CHANGELOG backfill + per-domain counter validation
 
 ### Added — `derive_counters.py` per-domain table validation

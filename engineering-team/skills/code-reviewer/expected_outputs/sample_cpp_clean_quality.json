@@ -1,0 +1,94 @@
+{
+  "file": "/home/user/claude-skills/engineering-team/skills/code-reviewer/assets/sample_cpp_clean.cpp",
+  "language": "cpp",
+  "metrics": {
+    "lines": {
+      "total": 95,
+      "code": 57,
+      "blank": 20,
+      "comment": 18
+    },
+    "functions": 8,
+    "classes": 2,
+    "avg_complexity": 3.5
+  },
+  "quality_score": 95,
+  "grade": "A",
+  "smells": [
+    {
+      "type": "long_function",
+      "severity": "medium",
+      "message": "Function 'area' has 70 lines (max: 50)",
+      "location": "area"
+    },
+    {
+      "type": "long_function",
+      "severity": "medium",
+      "message": "Function 'close' has 61 lines (max: 50)",
+      "location": "close"
+    }
+  ],
+  "solid_violations": [],
+  "function_details": [
+    {
+      "name": "area",
+      "parameters": 0,
+      "lines": 70,
+      "complexity": 5
+    },
+    {
+      "name": "close",
+      "parameters": 0,
+      "lines": 61,
+      "complexity": 5
+    },
+    {
+      "name": "clear_ownership",
+      "parameters": 0,
+      "lines": 49,
+      "complexity": 4
+    },
+    {
+      "name": "read_header",
+      "parameters": 1,
+      "lines": 42,
+      "complexity": 4
+    },
+    {
+      "name": "report_everything",
+      "parameters": 0,
+      "lines": 34,
+      "complexity": 4
+    },
+    {
+      "name": "safe_strings",
+      "parameters": 1,
+      "lines": 22,
+      "complexity": 2
+    },
+    {
+      "name": "joined_worker",
+      "parameters": 0,
+      "lines": 14,
+      "complexity": 2
+    },
+    {
+      "name": "print_all",
+      "parameters": 1,
+      "lines": 8,
+      "complexity": 2
+    }
+  ],
+  "class_details": [
+    {
+      "name": "Shape",
+      "methods": 0,
+      "lines": 13
+    },
+    {
+      "name": "Connection",
+      "methods": 0,
+      "lines": 66
+    }
+  ]
+}
