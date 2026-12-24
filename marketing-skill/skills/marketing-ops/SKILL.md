@@ -72,6 +72,7 @@ User wants to assess their marketing → you run a cross-functional audit touchi
 | "Paid ads," "Google Ads," "Meta ads," "ad campaign" | **paid-ads** | Not ad-creative (that's for copy generation) |
 | "Ad copy," "ad headlines," "ad variations," "RSA" | **ad-creative** | Not paid-ads (that's for strategy) |
 | "Social media strategy," "social calendar," "community" | **social-media-manager** | Not social-content (that's for individual posts) |
+| "Set up our social media," "make next week's posts," "run our social media" | **social-media-team** | Not social-media-manager (that's strategy only) |
 | "X growth," "Twitter growth," "grow my X account" | **x-twitter-growth** | Not social-content (that's cross-platform posts) |
 | "YouTube," "video SEO," "channel strategy," "thumbnails" | **youtube-full** | Not video-content-strategist (that's platform-agnostic strategy) |
 | "Video strategy," "short-form video," "video content plan" | **video-content-strategist** (sibling folder `video-content-strategist/`) | Not youtube-full (that's YouTube-specific + API-backed) |
