@@ -39,7 +39,7 @@ If the user wants to go ahead without answering, make reasonable guesses, list t
 
 ### 3. Writer: writes each post for its own platform, never one text everywhere
 - Lead with a specific fact, number, question or moment. The first line has to work alone, because most platforms cut the rest.
-- One idea and one call to action for each post.
+- One idea and one call to action for each post. A Google Business Profile post is news, an offer or an event, with a button.
 - Sound like the business. Avoid "it's not X, it's Y", "unlock", "game changer", empty questions such as "Thoughts?", one-sentence-per-line posts and rows of emoji.
 - Also draft replies to comments and messages. Complaints get a short public acknowledgement and a move to private.
 
